@@ -18,6 +18,7 @@ import {
     getPremisePricePerSqm,
     getPremiseTypeLabel,
 } from '@/views/objects/utils'
+import { resolveDiscountPrice } from '@/views/objects/specialOfferUtils'
 import {
     getMediaOriginalSrc,
     getResponsiveImageAttrs,
@@ -51,6 +52,14 @@ type ComparisonMatrixProps = {
     selectedIds: string[]
     onToggleSelect: (premiseId: string, selected: boolean) => void
     onRemovePremise: (premiseId: string) => void
+}
+
+const getDisplayPrice = (premise: Premise) => {
+    const discount = resolveDiscountPrice(premise.discountPrice, {
+        basePrice: premise.price,
+        hasOffers: Boolean(premise.specialOffers?.length),
+    })
+    return discount ?? premise.price
 }
 
 const ComparisonMatrix = ({
@@ -229,7 +238,7 @@ const ComparisonMatrix = ({
 
     const minPrice = useMemo(() => {
         const prices = premises
-            .map((p) => p.price)
+            .map((p) => getDisplayPrice(p))
             .filter((p): p is number => p !== undefined && p > 0)
         return prices.length > 1 ? Math.min(...prices) : null
     }, [premises])
@@ -402,10 +411,15 @@ const ComparisonMatrix = ({
                                     ? imageModes[premise.id] || 'layout'
                                     : 'layout'
                                 const cover = getPremiseCoverImage(premise)
+                                const displayPrice = getDisplayPrice(premise)
+                                const hasDiscount =
+                                    displayPrice !== undefined &&
+                                    premise.price !== undefined &&
+                                    displayPrice !== premise.price
                                 const isBestPrice =
                                     minPrice !== null &&
-                                    premise.price !== undefined &&
-                                    premise.price === minPrice
+                                    displayPrice !== undefined &&
+                                    displayPrice === minPrice
                                 const baseStatus =
                                     premise.baseStatus ??
                                     premise.status?.base_status
@@ -413,7 +427,7 @@ const ComparisonMatrix = ({
                                     baseStatus === 30 || baseStatus === 40
                                 const typeLabel = getPremiseTypeLabel(premise)
                                 const pricePerSqm = getPremisePricePerSqm(
-                                    premise.price,
+                                    displayPrice,
                                     premise.area,
                                 )
                                 const isSelectedForCP = selectedIds.includes(
@@ -618,11 +632,18 @@ const ComparisonMatrix = ({
                                             {/* Price block */}
                                             <div className="rounded-xl bg-gray-100/70 p-2 sm:p-2.5 dark:bg-gray-800/60">
                                                 <div className="flex flex-wrap items-baseline justify-between gap-1">
-                                                    <span className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-gray-100">
-                                                        {premise.price !==
+                                                    <span
+                                                        className={classNames(
+                                                            'text-sm sm:text-base font-extrabold',
+                                                            hasDiscount
+                                                                ? 'text-emerald-700 dark:text-emerald-400'
+                                                                : 'text-gray-900 dark:text-gray-100',
+                                                        )}
+                                                    >
+                                                        {displayPrice !==
                                                         undefined
                                                             ? formatPrice(
-                                                                  premise.price,
+                                                                  displayPrice,
                                                               )
                                                             : '—'}
                                                     </span>
@@ -632,6 +653,13 @@ const ComparisonMatrix = ({
                                                         </span>
                                                     ) : null}
                                                 </div>
+                                                {hasDiscount ? (
+                                                    <p className="mt-0.5 text-[10px] sm:text-xs text-gray-400 line-through dark:text-gray-500">
+                                                        {formatPrice(
+                                                            premise.price!,
+                                                        )}
+                                                    </p>
+                                                ) : null}
                                                 {pricePerSqm !== undefined ? (
                                                     <p className="mt-0.5 text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
                                                         {formatPrice(
