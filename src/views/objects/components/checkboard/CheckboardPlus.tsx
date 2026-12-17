@@ -131,7 +131,7 @@ const PlusBlock = ({
                                 column,
                             )
 
-                            if (!property) {
+                            if (!property || property.area <= 0) {
                                 const highlighted = isCheckboardCrosshair(
                                     hover,
                                     floor,
