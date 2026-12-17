@@ -5,7 +5,11 @@ import classNames from 'classnames'
 import Button from '@/components/ui/Button'
 import Select from '@/components/ui/Select'
 import { FormItem } from '@/components/ui/Form'
-import { apiGetRealtyPropertiesFilters } from '@/services/ObjectsService'
+import {
+    apiGetRealtyProjectRegions,
+    apiGetRealtyPropertiesFilters,
+    type RealtyProjectRegion,
+} from '@/services/ObjectsService'
 import RangeInputGroup from './RangeInputGroup'
 import type {
     ObjectsSearchFilters,
@@ -112,12 +116,13 @@ const ObjectsSearchForm = ({
     const [filterOptions, setFilterOptions] = useState<
         RealtyPropertiesFilters | undefined
     >()
+    const [regions, setRegions] = useState<RealtyProjectRegion[]>([])
 
     useEffect(() => {
         let cancelled = false
 
-        void apiGetRealtyPropertiesFilters().then((result) => {
-            if (!cancelled) setFilterOptions(result)
+        void apiGetRealtyProjectRegions().then((result) => {
+            if (!cancelled) setRegions(result)
         })
 
         return () => {
@@ -125,12 +130,38 @@ const ObjectsSearchForm = ({
         }
     }, [])
 
-    const projectOptions: Option[] = (filterOptions?.projects ?? []).map(
-        (item) => ({
+    useEffect(() => {
+        let cancelled = false
+
+        void apiGetRealtyPropertiesFilters({
+            region: filters.region || undefined,
+        }).then((result) => {
+            if (!cancelled) setFilterOptions(result)
+        })
+
+        return () => {
+            cancelled = true
+        }
+    }, [filters.region])
+
+    const regionOptions: Option[] = regions.map((item) => ({
+        value: item.value,
+        label: item.name,
+    }))
+
+    const projectOptions: Option[] = useMemo(() => {
+        const projects = filterOptions?.projects ?? []
+        const filtered = filters.region
+            ? projects.filter(
+                  (item) => !item.region || item.region === filters.region,
+              )
+            : projects
+
+        return filtered.map((item) => ({
             value: item.id,
             label: item.name,
-        }),
-    )
+        }))
+    }, [filterOptions?.projects, filters.region])
 
     const typeOptions: Option[] = (filterOptions?.realtyTypes ?? []).map(
         (item) => ({
@@ -218,6 +249,30 @@ const ObjectsSearchForm = ({
                     >
                         <div className="border-t border-gray-200 px-4 pb-4 pt-3 dark:border-gray-700">
                             <div className="grid gap-x-4 gap-y-1 xl:grid-cols-2 2xl:grid-cols-4">
+                                <FormItem label="Регион">
+                                    <Select
+                                        {...selectMenuProps}
+                                        isClearable
+                                        placeholder="Все регионы"
+                                        options={regionOptions}
+                                        value={
+                                            regionOptions.find(
+                                                (item) =>
+                                                    item.value ===
+                                                    filters.region,
+                                            ) || null
+                                        }
+                                        onChange={(option) =>
+                                            patch({
+                                                region:
+                                                    (
+                                                        option as Option | null
+                                                    )?.value || '',
+                                                realtyProjectIds: [],
+                                            })
+                                        }
+                                    />
+                                </FormItem>
                                 {multiComplexSelect ? (
                                     <FormItem label="ЖК">
                                         <Select<Option, true>

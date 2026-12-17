@@ -120,6 +120,10 @@ export const mapObjectsSearchFiltersToApiParams = (
     const priceFrom = toQueryNumber(filters.priceFrom)
     const priceTo = toQueryNumber(filters.priceTo)
 
+    if (filters.region) {
+        params['region[]'] = [filters.region]
+    }
+
     if (floorFrom !== undefined) {
         params.floor_from = floorFrom
     }

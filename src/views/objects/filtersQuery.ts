@@ -25,6 +25,7 @@ const arrayKeys: Array<keyof ObjectsSearchFilters> = [
 export const createEmptyObjectsSearchFilters = (
     complexId = '',
 ): ObjectsSearchFilters => ({
+    region: '',
     type: [],
     realtyProjectIds: [],
     complexId,

@@ -39,6 +39,7 @@ export type RealtyProject = {
     id: string
     name: string
     type?: RealtyProjectType | null
+    region?: string
 }
 
 export type RealtyFilterOption = {
@@ -69,6 +70,7 @@ export type Complex = {
     matchingPremisesCount?: number
     promoText?: string
     projectType?: RealtyProjectType | null
+    region?: string
 }
 
 export type Premise = {
@@ -128,6 +130,7 @@ export type Premise = {
 }
 
 export type ObjectsSearchFilters = {
+    region?: string
     type?: RealtyPropertyTypeCode[]
     realtyProjectIds?: string[]
     complexId?: string

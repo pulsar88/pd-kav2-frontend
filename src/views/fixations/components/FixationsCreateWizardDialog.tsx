@@ -31,7 +31,12 @@ import {
     apiSetRelatedClientsForFixation,
 } from '@/services/FixationsService'
 import { getApiErrorMessage } from '@/services/auth/authUtils'
-import { apiGetCheckboard, apiGetRealtyObject } from '@/services/ObjectsService'
+import {
+    apiGetCheckboard,
+    apiGetRealtyObject,
+    apiGetRealtyProjectRegions,
+    type RealtyProjectRegion,
+} from '@/services/ObjectsService'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -554,6 +559,9 @@ const FixationsCreateWizardDialog = ({
     const [clientsPageIndex, setClientsPageIndex] = useState(1)
     const clientsPageSize = CLIENTS_PAGE_SIZE
     const [hasClientsLoaded, setHasClientsLoaded] = useState(false)
+    const [regions, setRegions] = useState<RealtyProjectRegion[]>([])
+    const [selectedRegion, setSelectedRegion] = useState('')
+    const [isRegionsLoading, setIsRegionsLoading] = useState(false)
     const [complexes, setComplexes] = useState<FixationComplex[]>([])
     const [managers, setManagers] = useState<FixationManager[]>([])
     const [isClientsLoading, setIsClientsLoading] = useState(false)
@@ -645,6 +653,7 @@ const FixationsCreateWizardDialog = ({
     const resetWizard = () => {
         setStep('client')
         setSelectedClient(null)
+        setSelectedRegion('')
         setSelectedComplex(null)
         setSelectedApartment(null)
         setSelectedPropertyId(null)
@@ -663,6 +672,7 @@ const FixationsCreateWizardDialog = ({
         setHasClientsLoaded(false)
         setComplexes([])
         setManagers([])
+        setIsRegionsLoading(false)
         setIsComplexesLoading(false)
         setIsComplexesLoadingMore(false)
         setIsManagersLoading(false)
@@ -793,11 +803,71 @@ const FixationsCreateWizardDialog = ({
     )
 
     useEffect(() => {
+        if (!isOpen) {
+            return
+        }
+
+        let cancelled = false
+
+        const loadRegions = async () => {
+            setIsRegionsLoading(true)
+            try {
+                const result = await apiGetRealtyProjectRegions()
+                if (!cancelled) {
+                    setRegions(result)
+                }
+            } catch {
+                if (!cancelled) {
+                    setRegions([])
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsRegionsLoading(false)
+                }
+            }
+        }
+
+        void loadRegions()
+
+        return () => {
+            cancelled = true
+        }
+    }, [isOpen])
+
+    useEffect(() => {
         if (
             !isOpen ||
-            (step !== 'complex' && !initialSelection?.complexId) ||
-            complexes.length > 0
+            selectedRegion ||
+            !initialSelection?.complexId
         ) {
+            return
+        }
+
+        let cancelled = false
+
+        const resolveRegionFromComplex = async () => {
+            try {
+                const selectedObject = await apiGetRealtyObject(
+                    initialSelection.complexId!,
+                )
+                const region = selectedObject?.region
+                if (!cancelled && region) {
+                    setSelectedRegion(region)
+                }
+            } catch {
+                // region stays empty — user picks it manually
+            }
+        }
+
+        void resolveRegionFromComplex()
+
+        return () => {
+            cancelled = true
+        }
+    }, [isOpen, selectedRegion, initialSelection?.complexId])
+
+    useEffect(() => {
+        if (!isOpen || step !== 'complex' || !selectedRegion) {
             return
         }
 
@@ -813,6 +883,7 @@ const FixationsCreateWizardDialog = ({
                 const response = await apiGetFixationHouses({
                     page: 1,
                     per_page: HOUSES_PER_PAGE,
+                    region: selectedRegion,
                 })
                 if (cancelled) return
 
@@ -822,6 +893,7 @@ const FixationsCreateWizardDialog = ({
                 const more = currentPage < lastPage
 
                 if (
+                    !initialSelectionAppliedRef.current &&
                     initialSelection?.complexId &&
                     !list.some((item) => item.id === initialSelection.complexId)
                 ) {
@@ -829,7 +901,12 @@ const FixationsCreateWizardDialog = ({
                         const selectedObject = await apiGetRealtyObject(
                             initialSelection.complexId,
                         )
-                        if (selectedObject && !cancelled) {
+                        if (
+                            selectedObject &&
+                            !cancelled &&
+                            (!selectedObject.region ||
+                                selectedObject.region === selectedRegion)
+                        ) {
                             list = [
                                 {
                                     id: selectedObject.id,
@@ -870,10 +947,11 @@ const FixationsCreateWizardDialog = ({
         return () => {
             cancelled = true
         }
-    }, [isOpen, step, initialSelection?.complexId, complexes.length])
+    }, [isOpen, step, selectedRegion, initialSelection?.complexId])
 
     const handleComplexesMenuScrollToBottom = useCallback(async () => {
         if (
+            !selectedRegion ||
             complexesLoadingMoreRef.current ||
             !complexesHasMoreRef.current ||
             isComplexesLoading
@@ -890,6 +968,7 @@ const FixationsCreateWizardDialog = ({
             const response = await apiGetFixationHouses({
                 page: nextPage,
                 per_page: HOUSES_PER_PAGE,
+                region: selectedRegion,
             })
             const currentPage = response.meta.current_page
             const lastPage = response.meta.last_page
@@ -912,7 +991,7 @@ const FixationsCreateWizardDialog = ({
             complexesLoadingMoreRef.current = false
             setIsComplexesLoadingMore(false)
         }
-    }, [isComplexesLoading])
+    }, [isComplexesLoading, selectedRegion])
 
     useEffect(() => {
         if (!isOpen || step !== 'complex' || !selectedComplex?.id) {
@@ -1388,6 +1467,33 @@ const FixationsCreateWizardDialog = ({
 
     const handleDismissExistingClient = () => {
         setExistingClientConflict(null)
+    }
+
+    const regionOptions: SelectOption[] = useMemo(
+        () =>
+            regions.map((item) => ({
+                value: item.value,
+                label: item.name,
+            })),
+        [regions],
+    )
+
+    const handleRegionChange = (option: SelectOption | null) => {
+        const nextRegion = option?.value || ''
+        setSelectedRegion(nextRegion)
+        setSelectedComplex(null)
+        setSelectedApartment(null)
+        setSelectedPropertyId(null)
+        setSelectedManager(null)
+        setIsApartmentCheckboardCollapsed(true)
+        setIsCheckboardFullscreen(false)
+        setComplexes([])
+        complexesPageRef.current = 1
+        complexesHasMoreRef.current = false
+        complexesLoadingMoreRef.current = false
+        // Keep initial selection applied so preselected house is not re-injected
+        // after the user manually changes region.
+        initialSelectionAppliedRef.current = true
     }
 
     const handleComplexChange = (option: SelectOption | null) => {
@@ -2202,14 +2308,41 @@ const FixationsCreateWizardDialog = ({
                                     isComplexesLoading && 'opacity-60',
                                 )}
                             >
+                                <FormItem asterisk label="Регион">
+                                    <Select
+                                        {...selectMenuProps}
+                                        isLoading={isRegionsLoading}
+                                        placeholder={
+                                            isRegionsLoading
+                                                ? 'Загрузка регионов...'
+                                                : 'Выберите регион'
+                                        }
+                                        options={regionOptions}
+                                        value={
+                                            regionOptions.find(
+                                                (item) =>
+                                                    item.value ===
+                                                    selectedRegion,
+                                            ) || null
+                                        }
+                                        onChange={(option) =>
+                                            handleRegionChange(
+                                                option as SelectOption | null,
+                                            )
+                                        }
+                                    />
+                                </FormItem>
                                 <FormItem asterisk label="Дом">
                                     <Select
                                         {...selectMenuProps}
+                                        isDisabled={!selectedRegion}
                                         isLoading={isComplexesLoading}
                                         placeholder={
-                                            isComplexesLoading
-                                                ? 'Загрузка домов...'
-                                                : 'Выберите дом'
+                                            !selectedRegion
+                                                ? 'Сначала выберите регион'
+                                                : isComplexesLoading
+                                                  ? 'Загрузка домов...'
+                                                  : 'Выберите дом'
                                         }
                                         options={complexOptions}
                                         value={

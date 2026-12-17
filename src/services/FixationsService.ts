@@ -419,6 +419,7 @@ export async function apiGetFixationHouses(
             page,
             per_page: perPage,
             ...(params.search ? { search: params.search } : {}),
+            ...(params.region ? { region: params.region } : {}),
         }),
     })
 

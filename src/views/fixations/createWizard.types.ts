@@ -63,6 +63,7 @@ export type GetFixationHousesParams = {
     page?: number
     per_page?: number
     search?: string
+    region?: string
 }
 
 export type GetFixationHousesResponse = {

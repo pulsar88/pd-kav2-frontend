@@ -32,6 +32,7 @@ const endpointConfig = {
     realtyPropertiesSummary: '/v2/realty_properties/summary',
     realtyPropertiesFilters: '/v2/realty_properties/filters',
     realtyProjects: '/v2/realty_projects',
+    realtyProjectRegions: '/v2/realty_projects/regions',
     realtyObjects: '/v2/realty_objects',
     realtyProperty: (propertyId: string | number) =>
         `/v2/realty_properties/${propertyId}`,

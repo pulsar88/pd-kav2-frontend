@@ -268,6 +268,7 @@ type RealtyProjectApi = {
     external_id?: number
     promo_text?: string | null
     type?: RealtyProjectTypeApi | null
+    region?: string | RealtyFilterOptionApi | null
 }
 
 type RealtyProjectsApiResponse =
@@ -276,10 +277,19 @@ type RealtyProjectsApiResponse =
           data: RealtyProjectApi[]
       }
 
+const mapRealtyProjectRegion = (
+    region: RealtyProjectApi['region'],
+): string | undefined => {
+    if (!region) return undefined
+    if (typeof region === 'string') return region
+    return region.value || undefined
+}
+
 const mapRealtyProjectApiToProject = (item: RealtyProjectApi): RealtyProject => ({
     id: String(item.id),
     name: item.name,
     type: item.type ?? null,
+    region: mapRealtyProjectRegion(item.region),
 })
 
 const unwrapRealtyProjectsResponse = (
@@ -301,6 +311,7 @@ const mapRealtyObjectToComplex = (item: RealtyObjectApi): Complex => ({
     completionDate: item.development_end?.trim() || undefined,
     promoText: item.project?.promo_text?.trim() || undefined,
     projectType: item.project?.type ?? null,
+    region: mapRealtyProjectRegion(item.project?.region),
 })
 
 const mapRealtyPropertySummaryToComplex = (
@@ -469,12 +480,43 @@ export async function apiGetRealtyProjects(): Promise<RealtyProject[]> {
     )
 }
 
-export async function apiGetRealtyPropertiesFilters(): Promise<RealtyPropertiesFilters> {
+export type RealtyProjectRegion = {
+    value: string
+    code: string
+    name: string
+}
+
+type RealtyProjectRegionsApiResponse = {
+    data: RealtyFilterOptionApi[]
+}
+
+export async function apiGetRealtyProjectRegions(): Promise<
+    RealtyProjectRegion[]
+> {
+    const response =
+        await ApiService.fetchDataWithAxios<RealtyProjectRegionsApiResponse>({
+            url: endpointConfig.realtyProjectRegions,
+            method: 'get',
+        })
+
+    return (response.data ?? []).map((item) => ({
+        value: item.value,
+        code: item.code,
+        name: item.name,
+    }))
+}
+
+export async function apiGetRealtyPropertiesFilters(
+    params: { region?: string } = {},
+): Promise<RealtyPropertiesFilters> {
     const response =
         await ApiService.fetchDataWithAxios<RealtyPropertiesFiltersApiResponse>(
             {
                 url: endpointConfig.realtyPropertiesFilters,
                 method: 'get',
+                params: toAxiosParams({
+                    ...(params.region ? { 'region[]': [params.region] } : {}),
+                }),
             },
         )
 

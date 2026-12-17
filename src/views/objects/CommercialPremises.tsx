@@ -38,6 +38,7 @@ import {
 const PAGE_SIZE = 20
 
 const emptyFilters: ObjectsSearchFilters = {
+    region: '',
     type: ['office'],
     realtyProjectIds: [],
     rooms: [],
